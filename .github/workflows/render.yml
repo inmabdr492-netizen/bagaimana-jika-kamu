@@ -1,0 +1,37 @@
+name: Render Video 1080x1920
+
+on:
+  workflow_dispatch: # Menjalankan render secara manual lewat tombol di tab Actions
+  push:
+    branches:
+      - main
+
+jobs:
+  render-video:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Dependencies & FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          npm init -y
+          npm install puppeteer
+
+      - name: Render Frames & Encode MP4
+        run: node render.js
+
+      - name: Upload Hasil Video
+        uses: actions/upload-artifact@v4
+        with:
+          name: hasil-video-mp4
+          path: output.mp4
+          
