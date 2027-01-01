@@ -1,37 +1,39 @@
-name: Render Video 1080x1920
-
+name: Render
 on:
-  workflow_dispatch: # Menjalankan render secara manual lewat tombol di tab Actions
+  workflow_dispatch:
   push:
-    branches:
-      - main
-
+    branches: [main, master]
 jobs:
-  render-video:
+  potongan:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: sudo apt-get update && sudo apt-get install -y fonts-liberation
+      - run: npm ci
+      - run: mkdir -p out && node render_chunk.mjs ${{ matrix.i }} 20
+      - uses: actions/upload-artifact@v4
         with:
-          node-version: '20'
-
-      - name: Install Dependencies & FFmpeg
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-          npm init -y
-          npm install puppeteer
-
-      - name: Render Frames & Encode MP4
-        run: node render.js
-
-      - name: Upload Hasil Video
-        uses: actions/upload-artifact@v4
-        with:
-          name: hasil-video-mp4
-          path: output.mp4
-          
+          name: part-${{ matrix.i }}
+          path: out/*.mp4
+          retention-days: 3
+  gabung:
+    needs: potongan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: part-*, path: out, merge-multiple: true}
+      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: |
+          for f in out/part_*.mp4; do echo "file '$PWD/$f'"; done > list.txt
+          ffmpeg -y -f concat -safe 0 -i list.txt -i voiceover.mp3 -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -shortest final.mp4
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames -show_entries format=duration final.mp4
+      - uses: actions/upload-artifact@v4
+        with: {name: VIDEO-FINAL, path: final.mp4}
